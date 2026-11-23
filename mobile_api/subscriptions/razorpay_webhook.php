@@ -3,7 +3,7 @@ header("Content-Type: application/json");
 
 require __DIR__ . "/../../app/config/database.php";
 
-define("WEBHOOK_SECRET", "CgGKEpIYqs5xmMyUzaM8pKnc");
+define("WEBHOOK_SECRET", "dN01BC3EZOnpzh5rAh8uLloT");
 
 $payload = file_get_contents("php://input");
 $signature = $_SERVER["HTTP_X_RAZORPAY_SIGNATURE"] ?? "";

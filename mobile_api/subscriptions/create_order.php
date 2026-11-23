@@ -5,8 +5,8 @@ date_default_timezone_set("Asia/Kolkata");
 require __DIR__ . "/../../app/config/database.php";
 
 /* Razorpay credentials*/
-define("RAZORPAY_KEY", "rzp_live_S2XFFjRvkMZHEM");
-define("RAZORPAY_SECRET", "CgGKEpIYqs5xmMyUzaM8pKnc");
+define("RAZORPAY_KEY", "rzp_live_U3UdJKkW8qgl1f");
+define("RAZORPAY_SECRET", "dN01BC3EZOnpzh5rAh8uLloT");
 
 /* Read input */
 $input = json_decode(file_get_contents("php://input"), true);

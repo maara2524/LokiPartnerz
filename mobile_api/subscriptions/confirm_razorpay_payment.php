@@ -7,10 +7,10 @@ if (!defined('BBM_REGISTER_HELPERS_ONLY')) {
 }
 require_once __DIR__ . "/../register.php";
 
-define("RAZORPAY_SECRET", "CgGKEpIYqs5xmMyUzaM8pKnc");
+define("RAZORPAY_SECRET", "dN01BC3EZOnpzh5rAh8uLloT");
 
 // Toggle debug mode
-$DEBUG_MODE = true;
+$DEBUG_MODE = false;
 $debug = [];
 
 function log_debug(&$debug, $msg) {
