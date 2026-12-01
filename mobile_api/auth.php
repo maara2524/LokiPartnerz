@@ -77,6 +77,66 @@ try {
         // Store token in database
         $stmt = $pdo->prepare("UPDATE users SET api_token = ?, token_expires = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE id = ?");
         $stmt->execute([$token, $user['id']]);
+
+        // Refresh subscription state so an expired plan cannot keep an artist
+        // logged in as active. Manually activated accounts without any
+        // subscription_history row are left untouched.
+        $effectiveStatus = (string)$user['status'];
+        $effectiveLevel = (int)$user['level'];
+        $subscriptionEndDate = null;
+        $subscriptionPlanName = null;
+        $hasActiveSubscription = false;
+
+        if (($user['role'] ?? '') === 'artist') {
+            $stmt = $pdo->prepare("
+                SELECT sh.plan_name, sh.end_date, sp.artist_level
+                FROM subscription_history sh
+                LEFT JOIN subscription_plans sp ON sp.id = sh.plan_id
+                WHERE sh.user_id = ?
+                  AND sh.status = 'active'
+                  AND sh.end_date > NOW()
+                ORDER BY sh.start_date DESC, sh.id DESC
+                LIMIT 1
+            ");
+            $stmt->execute([$user['id']]);
+            $activeSubscription = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($activeSubscription) {
+                $hasActiveSubscription = true;
+                $subscriptionEndDate = $activeSubscription['end_date'];
+                $subscriptionPlanName = $activeSubscription['plan_name'];
+                $effectiveStatus = 'active';
+                $effectiveLevel = (int)($activeSubscription['artist_level'] ?: $effectiveLevel);
+
+                if ((string)$user['status'] !== 'active' || (int)$user['level'] !== $effectiveLevel) {
+                    $pdo->prepare("
+                        UPDATE users SET status = 'active', level = ? WHERE id = ?
+                    ")->execute([$effectiveLevel, $user['id']]);
+                }
+            } else {
+                $stmt = $pdo->prepare("
+                    SELECT id FROM subscription_history
+                    WHERE user_id = ? AND status = 'active' AND end_date <= NOW()
+                    LIMIT 1
+                ");
+                $stmt->execute([$user['id']]);
+
+                if ($stmt->fetchColumn()) {
+                    $pdo->prepare("
+                        UPDATE subscription_history
+                        SET status = 'expired'
+                        WHERE user_id = ? AND status = 'active' AND end_date <= NOW()
+                    ")->execute([$user['id']]);
+
+                    $pdo->prepare("
+                        UPDATE users SET status = 'inactive', level = 5 WHERE id = ?
+                    ")->execute([$user['id']]);
+
+                    $effectiveStatus = 'inactive';
+                    $effectiveLevel = 5;
+                }
+            }
+        }
         
         // Return success response
         if (ob_get_length()) {
@@ -91,8 +151,11 @@ try {
                 'username' => $user['username'],
                 'email' => $user['email'],
                 'role' => $user['role'],
-                'status' => $user['status'],
-                'level' => (int)$user['level'],
+                'status' => $effectiveStatus,
+                'level' => $effectiveLevel,
+                'subscription_active' => $hasActiveSubscription,
+                'subscription_end_date' => $subscriptionEndDate,
+                'subscription_plan_name' => $subscriptionPlanName,
                 'business_name' => $user['business_name'] ?? ''
             ]
         ]);

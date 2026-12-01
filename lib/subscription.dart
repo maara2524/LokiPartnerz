@@ -1721,9 +1721,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
                           ),
                           TextButton(
                             onPressed: () => launchUrl(
-                              Uri.parse(
-                                "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-                              ),
+                              Uri.parse(ApiConfig.termsOfUseUrl),
                               mode: LaunchMode.externalApplication,
                             ),
                             child: const Text("Terms of Use"),

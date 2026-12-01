@@ -16,6 +16,7 @@ class ApiConfig {
   static const String createRazorpayOrderEndpoint = "$baseUrl/mobile_api/subscriptions/create_order.php";
   static const String verifyApplePurchaseEndpoint = "$baseUrl/mobile_api/subscriptions/verify_apple_purchase.php";
   static const String mySubscriptionEndpoint = "$baseUrl/mobile_api/subscriptions/get_my_subscription.php";
+  static const String termsOfUseUrl = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
   static const String callbackEndpoint = "$baseUrl/mobile_api/payment_callback.php";
   static const String tutorialVideosEndpoint = "$baseUrl/mobile_api/tutorial_videos.php";
   static const String subscriptionIntroVideoEndpoint = "$baseUrl/mobile_api/subscription-intro-video.php";

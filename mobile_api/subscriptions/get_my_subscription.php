@@ -75,7 +75,8 @@ try {
 
     $stmt = $pdo->prepare("
         SELECT sh.plan_id, sh.plan_name, sh.start_date, sh.end_date,
-               sh.total_leads_claimed, sh.max_claim_limit, sp.slug
+               sh.total_leads_claimed, sh.max_claim_limit, sp.slug,
+               sp.artist_level
         FROM subscription_history sh
         LEFT JOIN subscription_plans sp ON sp.id = sh.plan_id
         WHERE sh.user_id = ?
@@ -89,6 +90,43 @@ try {
 
     $level = (int)$user['level'];
     $status = (string)$user['status'];
+
+    if ($subscription) {
+        // A paid row is the source of truth. Repair a stale user row so
+        // restore works even if a previous request failed midway.
+        $status = 'active';
+        $level = (int)($subscription['artist_level'] ?: $level);
+
+        if ((string)$user['status'] !== 'active' || (int)$user['level'] !== $level) {
+            $pdo->prepare("
+                UPDATE users SET status = 'active', level = ? WHERE id = ?
+            ")->execute([$level, $userId]);
+        }
+    } elseif (($user['role'] ?? '') === 'artist') {
+        // Close an elapsed paid row and demote the artist. Accounts without any
+        // subscription history (manual admin activation) are left untouched.
+        $stmt = $pdo->prepare("
+            SELECT id FROM subscription_history
+            WHERE user_id = ? AND status = 'active' AND end_date <= NOW()
+            LIMIT 1
+        ");
+        $stmt->execute([$userId]);
+
+        if ($stmt->fetchColumn()) {
+            $pdo->prepare("
+                UPDATE subscription_history
+                SET status = 'expired'
+                WHERE user_id = ? AND status = 'active' AND end_date <= NOW()
+            ")->execute([$userId]);
+
+            $pdo->prepare("
+                UPDATE users SET status = 'inactive', level = 5 WHERE id = ?
+            ")->execute([$userId]);
+
+            $status = 'inactive';
+            $level = 5;
+        }
+    }
 
     echo json_encode([
         'success' => true,

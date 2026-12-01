@@ -45,11 +45,13 @@ Use this when you move the project to a Mac for signing, device testing, and App
 - Run `mobile_api/migrations/2026_11_06_add_apple_iap.sql` once, after a database backup.
 - Run `mobile_api/migrations/2026_11_07_add_account_deletion_audit.sql` after the Apple IAP migration.
 - Configure a private `APPLE_IAP_TOMBSTONE_HMAC_KEY` (at least 32 random characters) and keep it stable for that database.
-- Upload `subscriptions/get_subscription_plans.php`, `subscriptions/verify_apple_purchase.php`, `subscriptions/get_my_subscription.php`, `subscriptions/apple_iap_helpers.php`, and the updated `claim_leads.php`.
-- Leave `APPLE_IAP_ALLOWED_ENVIRONMENT` at its default `Production` on the production server.
+- Upload `subscriptions/get_subscription_plans.php`, `subscriptions/verify_apple_purchase.php`, `subscriptions/get_my_subscription.php`, `subscriptions/apple_iap_helpers.php`, and the updated `claim_leads.php`, `auth.php`.
+- Keep `APPLE_IAP_ALLOWED_ENVIRONMENT` at its default `Production,Sandbox`. App Review and TestFlight send Sandbox transactions; a `Production`-only server fails review.
+- Upload `cron/expire_subscriptions.php` and schedule it (for example every 15 minutes) so expired plans are closed even if nobody logs in.
+- Accept the **Paid Applications Agreement**, complete banking and tax, and enroll in the **App Store Small Business Program** for the 15% rate before launch. The 15% rate starts 15 days after the end of Apple's fiscal month of approval.
 - Verify `check_app_version.php?platform=ios` returns HTTP 200.
 - Verify `delete_account.php` returns 200, not 404.
-- Test transaction verification against Sandbox on a separate staging backend.
+- Test transaction verification against Sandbox on TestFlight, then test one real purchase after release.
 - Verify `support.html` and `privacy.html` both return 200.
 - Verify the live privacy policy matches actual app/backend data practices and
   the App Privacy details and privacy manifest have been reviewed against the

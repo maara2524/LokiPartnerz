@@ -10,7 +10,7 @@ the current fixed-term StoreKit approach.
 
 | Item | Value |
 |---|---|
-| App version | `3.2.15+43` |
+| App version | `3.2.18+46` |
 | Bundle ID | `com.lwv.bridalbookermachine` |
 | Display name | `Loki Partnerz` |
 | Minimum iOS | `15.0` |
@@ -326,28 +326,36 @@ In App Store Connect, create **Non-Renewing Subscription** products with these
 exact IDs:
 
 ```text
-com.lwv.bridalbookermachine.basic
-com.lwv.bridalbookermachine.extended
+com.lwv.bridalbookermachine.basic      → Basic Plan, 15 days, ₹4,999
+com.lwv.bridalbookermachine.extended   → Extended Basic, 30 days, ₹9,999
 ```
+
+Non-renewing subscriptions have **no duration field** in App Store Connect;
+Apple never auto-renews them and never calculates an expiry. The backend already
+enforces `duration_days` (15 for Basic, 30 for Extended) from
+`subscription_plans`, and the app displays that duration. Keep the App Store
+product description aligned with the backend duration.
 
 Only Basic and Extended Basic are currently shown in the Android purchase
 workflow; trial and admin test plans are not mapped to Apple products. Product
 type cannot be changed after creation. Set localized product prices in App
 Store Connect; the iOS app reads the StoreKit price rather than the Android/web
-price setting.
+price setting, and the backend records the price/currency from Apple's signed
+transaction.
 
-The verifier accepts `Production` transactions by default. For end-to-end
-Sandbox testing, use a separate staging backend/database and set
-`APPLE_IAP_ALLOWED_ENVIRONMENT=Sandbox` there. Build the TestFlight test app
-with that staging URL:
+The verifier accepts **both** `Production` and `Sandbox` transactions on the
+production endpoint by default (`APPLE_IAP_ALLOWED_ENVIRONMENT` defaults to
+`Production,Sandbox`). This is required because App Review and TestFlight always
+send Sandbox transactions, while the released App Store app sends Production
+transactions. Each subscription row records the source in
+`subscription_history.payment_mode` (`apple_iap` or `apple_iap_sandbox`).
 
-```bash
-flutter build ipa --release \
-  --dart-define=API_BASE_URL=https://<your-staging-host>
-```
-
-Never enable Sandbox transactions on the production endpoint, and do not submit
-the staging-configured build for release.
+Do not set the production endpoint to `Production` only before submitting: the
+reviewer's purchase would be rejected with `INVALID_ENVIRONMENT` and the app
+would fail review. If you want stricter separation later, point TestFlight at a
+staging backend and set `APPLE_IAP_ALLOWED_ENVIRONMENT=Sandbox` there, but keep
+the production endpoint on `Production,Sandbox` so future reviews continue to
+work.
 
 The backend validates the signed transaction, checks bundle ID/product mapping,
 prevents transaction reuse across accounts, and applies the configured fixed
@@ -458,22 +466,77 @@ App Store Connect → **My Apps → + → New App**:
   mature content is usually 4+ or 12+.
 - **Made for Kids:** No.
 
-### 7.3 Pricing and in-app products
+### 7.3 Pricing and in-app products (real money)
 
-- **Price:** Free.
-- In **Features → In-App Purchases**, create and submit the Basic and Extended
-  Basic non-renewing subscription products. Configure product availability and
-  localized price tiers, matching the identifiers in the backend migration.
-- Submit the products with the first app version and provide the product
-  screenshots and review details App Store Connect requests.
-- State clearly that access is for a fixed duration and does not automatically
-  renew. The app displays Apple's localized price and the plan duration.
-- Complete the Paid Apps agreement, tax forms, and banking before expecting
-  purchases to work.
-- Enroll in the Small Business Program if eligible. Apple's current program
-  offers a 15% commission for qualifying developers; eligibility, associated
-  accounts, and current Apple terms apply. Do not promise a rate until Apple
-  confirms enrollment.
+- **App price:** Free (the app is free to download; access is sold as IAP).
+- In **App Store Connect → Monetization → In-App Purchases**, create:
+  - `com.lwv.bridalbookermachine.basic` — **Non-Renewing Subscription**
+  - `com.lwv.bridalbookermachine.extended` — **Non-Renewing Subscription**
+- Give each product a reference name, a duration description that matches the
+  backend `duration_days`, and an App Store price. The iOS app displays
+  StoreKit's localized price, and the backend stores the price/currency from
+  Apple's signed transaction, so the App Store price is the real charged price.
+- Set the App Store price to the same amount you charge on Android/web
+  (currently **₹4,999 for Basic / 15 days** and **₹9,999 for Extended Basic /
+  30 days**). If Apple does not offer that exact India price point, pick the
+  closest point and use that number in your marketing; the app and receipt will
+  both show the App Store price.
+- Non-renewing subscriptions do not have a duration setting in App Store
+  Connect. Put the duration in the product description/localized text and keep
+  the backend `duration_days` as the source of truth.
+- Upload the product screenshot that App Store Connect requires and submit both
+  products **with the first app version**. Products must be in
+  `Ready to Submit`/approved state for review.
+- Add the products to the first version's **In-App Purchases** section and add
+  review notes: fixed-term access, no auto-renewal, and how to restore access
+  (sign in with the same account → **Restore account access**).
+
+#### Paid Apps agreement (required before any real sale)
+
+In **App Store Connect → Business**:
+
+1. Accept the **Paid Applications Agreement** (Account Holder only).
+2. Complete **Banking** (bank account in the legal entity's name).
+3. Complete **Tax** forms (India: typically the U.S. W-8BEN for an individual or
+   W-8BEN-E for a company, plus local GST details if applicable).
+4. Wait until the agreement status is **Active** and the bank/tax status shows
+   no pending action. Real purchases cannot settle before this.
+
+#### 15% commission — App Store Small Business Program
+
+Apple's standard IAP commission is **30%**. To pay **15%**:
+
+1. The Account Holder enrolls in the **App Store Small Business Program**
+   (App Store Connect → Business → App Store Small Business Program). It is
+   free.
+2. Eligibility: **≤ USD 1,000,000** in prior-calendar-year proceeds across all
+   your apps and associated developer accounts, or a developer new to the App
+   Store.
+3. List every **Associated Developer Account** in the enrollment form.
+4. After approval, the 15% rate starts **15 days after the end of Apple's fiscal
+   month in which you were approved** — not on the approval day. Sales before
+   that date are charged at 30%, and Apple does not backdate them. Enroll well
+   before launch.
+5. Confirm the reduced rate in **Payments and Financial Reports** before
+   announcing a 15% margin internally.
+
+Non-renewing subscriptions do **not** get the automatic 15% that auto-renewable
+subscriptions receive after a subscriber's first paid year. For this app,
+enrollment in the Small Business Program is the only way to reach 15%.
+
+#### First real-money purchase
+
+After the app is live (not TestFlight):
+
+1. Buy the cheapest plan with a real Apple ID and a real payment method.
+2. Confirm the App Store receipt email and the bank settlement report.
+3. Confirm the backend row in `subscription_history` has
+   `payment_mode = 'apple_iap'`, the correct `amount_paid`/`currency`, and a
+   future `end_date`.
+4. Confirm the account can claim leads and that a second device restores access
+   by signing in.
+5. Refund the test purchase in App Store Connect if needed; a refund does not
+   create a second term because `apple_transaction_id` is unique.
 
 ### 7.4 App Privacy
 
@@ -705,7 +768,9 @@ non-blocking response when the row is missing.
 - Confirm product IDs exactly match `subscription_plans.apple_product_id`.
 - Confirm the product type is **Non-Renewing Subscription** and the backend
   allows the environment being tested.
-- Verify production has not been configured to accept Sandbox transactions.
+- Production should accept `Production,Sandbox`; App Review and TestFlight send
+  Sandbox transactions. Sandbox rows are marked
+  `payment_mode = 'apple_iap_sandbox'`.
 - Check server logs for `[APPLE_IAP]` errors and make sure
   `verify_apple_purchase.php` is uploaded.
 

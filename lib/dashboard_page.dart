@@ -481,13 +481,13 @@ class _DashboardPageState extends State<DashboardPage>
                         final startDate = _periodDateLabel(
                           period["start_date"],
                         );
-                        final endDate = _periodDateLabel(period["end_date"]);
+                        // final endDate = _periodDateLabel(period["end_date"]);
                         final planName =
                             period["plan_name"]?.toString() ?? "Subscription";
                         return DropdownMenuItem<int>(
                           value: period["id"] as int,
                           child: Text(
-                            "$planName ($startDate to $endDate)",
+                            "$planName ($startDate)",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

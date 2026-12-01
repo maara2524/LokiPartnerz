@@ -39,7 +39,13 @@ require_once __DIR__ . '/../register.php';
 // ---------------------------------------------------------------------------
 
 define('APPLE_IAP_BUNDLE_ID', 'com.lwv.bridalbookermachine');
-define('APPLE_IAP_ALLOWED_ENVIRONMENT', getenv('APPLE_IAP_ALLOWED_ENVIRONMENT') ?: 'Production');
+// App Review and TestFlight always send Sandbox transactions, while the live
+// App Store sends Production transactions. Accept both on the production
+// endpoint; each row records which environment it came from.
+define(
+    'APPLE_IAP_ALLOWED_ENVIRONMENT',
+    getenv('APPLE_IAP_ALLOWED_ENVIRONMENT') ?: 'Production,Sandbox'
+);
 define('APPLE_ROOT_CA_SHA256', '63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179');
 
 // Apple Root CA - G3 (public certificate, valid until 2039-04-30).
@@ -366,11 +372,17 @@ try {
         exit();
     }
 
-    if ($environment !== APPLE_IAP_ALLOWED_ENVIRONMENT) {
+    $allowedEnvironments = array_values(array_filter(array_map(
+        'trim',
+        explode(',', APPLE_IAP_ALLOWED_ENVIRONMENT)
+    )));
+    if (!in_array($environment, $allowedEnvironments, true)) {
         http_response_code(403);
         echo json_encode(['success' => false, 'error_code' => 'INVALID_ENVIRONMENT', 'message' => 'Transaction environment is not enabled']);
         exit();
     }
+
+    $isSandbox = $environment === 'Sandbox';
 
     // ---- Map the Apple product to a plan ----
     $stmt = $pdo->prepare("
@@ -476,8 +488,22 @@ try {
     $limitStmt->execute([$artistLevel]);
     $maxClaimLimit = (int)($limitStmt->fetchColumn() ?: 0);
 
-    $amountPaise = (int)($plan['price_integer'] ?? 0);
-    $currency = (string)($plan['currency'] ?: 'INR');
+    // The JWS price is in milliunits of the transaction currency
+    // (e.g. 4999000 = ₹4,999). Convert it to the same minor-unit format
+    // Razorpay rows use so reporting stays consistent, and fall back to the
+    // configured plan price if Apple omits it.
+    $applePriceMilliunits = isset($payload['price']) && is_numeric($payload['price'])
+        ? (int)$payload['price']
+        : 0;
+    $appleCurrency = strtoupper(trim((string)($payload['currency'] ?? '')));
+
+    $amountPaise = $applePriceMilliunits > 0
+        ? (int)round($applePriceMilliunits / 10)
+        : (int)($plan['price_integer'] ?? 0);
+    $currency = $appleCurrency !== ''
+        ? $appleCurrency
+        : (string)($plan['currency'] ?: 'INR');
+    $paymentMode = $isSandbox ? 'apple_iap_sandbox' : 'apple_iap';
     $pdo->beginTransaction();
 
     try {
@@ -518,7 +544,7 @@ try {
                  payment_mode, max_claim_limit)
             VALUES
                 (?, ?, ?, 'paid', ?, DATE_ADD(?, INTERVAL ? DAY), 0,
-                 ?, ?, ?, ?, 'active', 'apple_iap', ?)
+                 ?, ?, ?, ?, 'active', ?, ?)
         ");
         $stmt->execute([
             $userId,
@@ -531,6 +557,7 @@ try {
             $originalTransactionId,
             $amountPaise / 100,
             $currency,
+            $paymentMode,
             $maxClaimLimit,
         ]);
 
