@@ -174,6 +174,7 @@ class _MainShellState extends State<MainShell> {
 
                 // MY CLAIMS
                 MyClaimsPage(
+                  isActive: _currentIndex == 2,
                   onCountChanged: (count) {
                     if (count != myClaimsCount) {
                       setState(() {

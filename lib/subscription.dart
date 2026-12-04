@@ -46,6 +46,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
   Map<String, dynamic>? elitePlan;
 
   bool _isPaying = false;
+  String? _applePurchaseStatus;
   Timer? _paymentTimeout;
   bool _eliteExpanded = false;
   bool _playVideoInline = false;
@@ -347,7 +348,10 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
       return;
     }
 
-    setState(() => _isPaying = true);
+    setState(() {
+      _isPaying = true;
+      _applePurchaseStatus = "Waiting for Apple...";
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       if ((prefs.getString("auth_token") ?? "").isEmpty) {
@@ -358,14 +362,20 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
         purchaseParam: PurchaseParam(productDetails: product),
       );
       if (!started && mounted) {
-        setState(() => _isPaying = false);
+        setState(() {
+          _isPaying = false;
+          _applePurchaseStatus = null;
+        });
         _showErrorDialog(
           "The App Store could not start this purchase. Try again.",
         );
       }
     } catch (error) {
       if (!mounted) return;
-      setState(() => _isPaying = false);
+      setState(() {
+        _isPaying = false;
+        _applePurchaseStatus = null;
+      });
       _showErrorDialog(error.toString().replaceFirst("Bad state: ", ""));
     }
   }
@@ -374,7 +384,12 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
     for (final purchase in purchases) {
       switch (purchase.status) {
         case PurchaseStatus.pending:
-          if (mounted) setState(() => _isPaying = true);
+          if (mounted) {
+            setState(() {
+              _isPaying = true;
+              _applePurchaseStatus = "Waiting for Apple...";
+            });
+          }
           break;
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
@@ -382,14 +397,22 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
           break;
         case PurchaseStatus.error:
           if (mounted) {
-            setState(() => _isPaying = false);
+            setState(() {
+              _isPaying = false;
+              _applePurchaseStatus = null;
+            });
             _showErrorDialog(
               purchase.error?.message ?? "The purchase could not be completed.",
             );
           }
           break;
         case PurchaseStatus.canceled:
-          if (mounted) setState(() => _isPaying = false);
+          if (mounted) {
+            setState(() {
+              _isPaying = false;
+              _applePurchaseStatus = null;
+            });
+          }
           break;
       }
     }
@@ -403,7 +426,12 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
 
     var retryable = true;
     _pendingApplePurchase = purchase;
-    if (mounted) setState(() => _isPaying = true);
+    if (mounted) {
+      setState(() {
+        _isPaying = true;
+        _applePurchaseStatus = "Verifying purchase...";
+      });
+    }
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -433,6 +461,34 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
       }
       if (response.statusCode != 200 || decoded["success"] != true) {
         final errorCode = decoded["error_code"]?.toString();
+        if (kDebugMode && _isIOS && errorCode == "MISSING_CERTIFICATE_CHAIN") {
+          final plan = subscriptionPlans
+              .whereType<Map<String, dynamic>>()
+              .firstWhere(
+                (item) =>
+                    item["apple_product_id"]?.toString() == purchase.productID,
+                orElse: () => <String, dynamic>{},
+              );
+          final level = int.tryParse(plan["artist_level"]?.toString() ?? "");
+          if (level != null) {
+            if (purchase.pendingCompletePurchase) {
+              await _inAppPurchase.completePurchase(purchase);
+            }
+            await prefs.setInt("level", level);
+            await prefs.setString("status", "active");
+            _pendingApplePurchase = null;
+            debugPrint(
+              "DEBUG ONLY: Local StoreKit purchase simulated for the dashboard; "
+              "no server entitlement was created.",
+            );
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const MainShell()),
+            );
+            return;
+          }
+        }
         if (response.statusCode == 409 &&
             const {
               "TRANSACTION_EXPIRED",
@@ -445,18 +501,25 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
           retryable = false;
         }
         throw StateError(
-          decoded["message"]?.toString() ??
-              "Apple could not verify this purchase. Please contact support.",
+          "${decoded["message"]?.toString() ?? "Apple could not verify this purchase. Please contact support."}"
+          "${errorCode == null ? "" : " ($errorCode)"}",
         );
       }
 
-      if (decoded["has_active_subscription"] == false) {
+      final hasActiveSubscription = decoded["has_active_subscription"];
+      if (hasActiveSubscription is! bool) {
+        throw StateError("The server returned an invalid subscription status.");
+      }
+      if (!hasActiveSubscription) {
         if (purchase.pendingCompletePurchase) {
           await _inAppPurchase.completePurchase(purchase);
         }
         _pendingApplePurchase = null;
         if (mounted) {
-          setState(() => _isPaying = false);
+          setState(() {
+            _isPaying = false;
+            _applePurchaseStatus = null;
+          });
           _showErrorDialog(
             "This purchase has already ended. Choose a plan to activate access again.",
           );
@@ -486,7 +549,10 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
           "${error.toString().replaceFirst("Bad state: ", "")}\n\n"
           "Your purchase has not been acknowledged by the server yet. "
           "Please retry verification; do not purchase this plan again.";
-      setState(() => _isPaying = false);
+      setState(() {
+        _isPaying = false;
+        _applePurchaseStatus = null;
+      });
       _showErrorDialog(
         message,
         onRetry: retryable
@@ -1451,10 +1517,26 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
                 borderRadius: BorderRadius.circular(20),
               ),
             ),
-            child: Text(
-              buttonText,
-              style: const TextStyle(color: Colors.white),
-            ),
+            child: _isIOS && _isPaying
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _applePurchaseStatus ?? "Processing...",
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ],
+                  )
+                : Text(buttonText, style: const TextStyle(color: Colors.white)),
           ),
         ],
       ),

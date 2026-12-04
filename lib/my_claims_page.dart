@@ -8,8 +8,9 @@ import 'utils/network_utils.dart';
 
 class MyClaimsPage extends StatefulWidget {
   final Function(int)? onCountChanged;
+  final bool isActive;
 
-  const MyClaimsPage({super.key, this.onCountChanged});
+  const MyClaimsPage({super.key, this.onCountChanged, this.isActive = true});
 
   @override
   State<MyClaimsPage> createState() => _MyClaimsPageState();
@@ -49,6 +50,14 @@ class _MyClaimsPageState extends State<MyClaimsPage> {
   }
 
   @override
+  void didUpdateWidget(covariant MyClaimsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive && !isLoading) {
+      _fetchClaimedLeads();
+    }
+  }
+
+  @override
   void dispose() {
     _connectivitySubscription.cancel();
     searchController.dispose();
@@ -61,9 +70,7 @@ class _MyClaimsPageState extends State<MyClaimsPage> {
     setState(() {
       _hasInternet = isConnected;
     });
-    if (isConnected) {
-      await _fetchClaimedLeads();
-    }
+    await _fetchClaimedLeads();
   }
 
   void _filterLeads() {
@@ -157,7 +164,6 @@ class _MyClaimsPageState extends State<MyClaimsPage> {
     });
 
     try {
-      await NetworkUtils.checkConnectivity();
       SharedPreferences prefs = await SharedPreferences.getInstance();
       String? token = prefs.getString("auth_token");
 
@@ -171,9 +177,9 @@ class _MyClaimsPageState extends State<MyClaimsPage> {
         return;
       }
 
-      final response = await http.get(
-        Uri.parse("${ApiConfig.claimStatsEndpoint}?token=$token"),
-      );
+      final response = await http
+          .get(Uri.parse("${ApiConfig.claimStatsEndpoint}?token=$token"))
+          .timeout(const Duration(seconds: 20));
 
       Map<String, dynamic>? data;
       try {
@@ -211,6 +217,7 @@ class _MyClaimsPageState extends State<MyClaimsPage> {
           errorType = ClaimsErrorType.none;
           errorMessage = null;
           isLoading = false;
+          _hasInternet = true;
         });
         widget.onCountChanged?.call(claimedLeads.length);
       } else {
@@ -228,19 +235,18 @@ class _MyClaimsPageState extends State<MyClaimsPage> {
           isLoading = false;
         });
       }
-    } on NetworkException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        errorType = ClaimsErrorType.network;
-        errorMessage = e.message;
-        isLoading = false;
-      });
     } catch (e) {
       if (!mounted) return;
+      final isNetworkError = NetworkUtils.isConnectionError(e);
       setState(() {
-        errorType = ClaimsErrorType.unknown;
-        errorMessage = "Something went wrong. Please try again.";
+        errorType = isNetworkError
+            ? ClaimsErrorType.network
+            : ClaimsErrorType.unknown;
+        errorMessage = isNetworkError
+            ? NetworkUtils.friendlyMessageFor(e)
+            : "Something went wrong. Please try again.";
         isLoading = false;
+        if (isNetworkError) _hasInternet = false;
       });
     }
   }

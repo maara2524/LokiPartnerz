@@ -22,7 +22,7 @@
           "locale" : "en_IN"
         }
       ],
-      "productID" : "com.lwv.bridalbookermachine.basic",
+      "productID" : "com.lwv.bridalbookermachine.basic.nrs2",
       "referenceName" : "Basic Plan",
       "type" : "NonRenewingSubscription"
     },
@@ -37,7 +37,7 @@
           "locale" : "en_IN"
         }
       ],
-      "productID" : "com.lwv.bridalbookermachine.extended",
+      "productID" : "com.lwv.bridalbookermachine.extended.nrs2",
       "referenceName" : "Extended Basic",
       "type" : "NonRenewingSubscription"
     }
