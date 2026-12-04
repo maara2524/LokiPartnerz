@@ -10,7 +10,7 @@ the current fixed-term StoreKit approach.
 
 | Item | Value |
 |---|---|
-| App version | `3.2.18+46` |
+| App version | `3.2.18+47` |
 | Bundle ID | `com.lwv.bridalbookermachine` |
 | Display name | `Loki Partnerz` |
 | Minimum iOS | `15.0` |
@@ -326,8 +326,8 @@ In App Store Connect, create **Non-Renewing Subscription** products with these
 exact IDs:
 
 ```text
-com.lwv.bridalbookermachine.basic      → Basic Plan, 15 days, ₹4,999
-com.lwv.bridalbookermachine.extended   → Extended Basic, 30 days, ₹9,999
+com.lwv.bridalbookermachine.basic.nrs2    → Basic Plan, 15 days, ₹4,999
+com.lwv.bridalbookermachine.extended.nrs2 → Extended Basic, 30 days, ₹9,999
 ```
 
 Non-renewing subscriptions have **no duration field** in App Store Connect;
@@ -470,8 +470,8 @@ App Store Connect → **My Apps → + → New App**:
 
 - **App price:** Free (the app is free to download; access is sold as IAP).
 - In **App Store Connect → Monetization → In-App Purchases**, create:
-  - `com.lwv.bridalbookermachine.basic` — **Non-Renewing Subscription**
-  - `com.lwv.bridalbookermachine.extended` — **Non-Renewing Subscription**
+  - `com.lwv.bridalbookermachine.basic.nrs2` — **Non-Renewing Subscription**
+  - `com.lwv.bridalbookermachine.extended.nrs2` — **Non-Renewing Subscription**
 - Give each product a reference name, a duration description that matches the
   backend `duration_days`, and an App Store price. The iOS app displays
   StoreKit's localized price, and the backend stores the price/currency from
@@ -626,8 +626,8 @@ view and claim leads, manage their profile, and receive push notifications.
 Purchases do not auto-renew. The active demo account can access the full app.
 
 The Basic and Extended Basic plans are non-renewing subscriptions. Product
-identifiers: com.lwv.bridalbookermachine.basic and
-com.lwv.bridalbookermachine.extended. The app displays the localized App Store
+identifiers: com.lwv.bridalbookermachine.basic.nrs2 and
+com.lwv.bridalbookermachine.extended.nrs2. The app displays the localized App Store
 price and grants access for the duration shown on the plan card. Use the
 inactive test account below to review the purchase sheet.
 

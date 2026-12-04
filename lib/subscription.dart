@@ -425,6 +425,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
     if (!_appleVerificationsInProgress.add(verificationKey)) return;
 
     var retryable = true;
+    String? terminalErrorCode;
     _pendingApplePurchase = purchase;
     if (mounted) {
       setState(() {
@@ -461,6 +462,14 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
       }
       if (response.statusCode != 200 || decoded["success"] != true) {
         final errorCode = decoded["error_code"]?.toString();
+        if (errorCode == "INVALID_PRODUCT_TYPE") {
+          if (purchase.pendingCompletePurchase) {
+            await _inAppPurchase.completePurchase(purchase);
+          }
+          _pendingApplePurchase = null;
+          retryable = false;
+          terminalErrorCode = errorCode;
+        }
         if (kDebugMode && _isIOS && errorCode == "MISSING_CERTIFICATE_CHAIN") {
           final plan = subscriptionPlans
               .whereType<Map<String, dynamic>>()
@@ -545,10 +554,13 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
     } catch (error) {
       debugPrint("StoreKit transaction verification failed: $error");
       if (!mounted) return;
-      final message =
-          "${error.toString().replaceFirst("Bad state: ", "")}\n\n"
-          "Your purchase has not been acknowledged by the server yet. "
-          "Please retry verification; do not purchase this plan again.";
+      final message = terminalErrorCode == "INVALID_PRODUCT_TYPE"
+          ? "${error.toString().replaceFirst("Bad state: ", "")}\n\n"
+                "This invalid transaction was closed without granting access. "
+                "Choose one of the new Non-Renewing Subscription plans."
+          : "${error.toString().replaceFirst("Bad state: ", "")}\n\n"
+                "Your purchase has not been acknowledged by the server yet. "
+                "Please retry verification; do not purchase this plan again.";
       setState(() {
         _isPaying = false;
         _applePurchaseStatus = null;

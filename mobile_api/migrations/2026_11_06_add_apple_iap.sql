@@ -23,11 +23,11 @@ ALTER TABLE `subscription_transactions`
 -- Map the live plans to the App Store Connect product IDs.
 -- The SKU/product ID must match exactly what is created in App Store Connect.
 UPDATE `subscription_plans`
-SET `apple_product_id` = 'com.lwv.bridalbookermachine.basic'
+SET `apple_product_id` = 'com.lwv.bridalbookermachine.basic.nrs2'
 WHERE `slug` = 'basic';
 
 UPDATE `subscription_plans`
-SET `apple_product_id` = 'com.lwv.bridalbookermachine.extended'
+SET `apple_product_id` = 'com.lwv.bridalbookermachine.extended.nrs2'
 WHERE `slug` = 'extended_basic';
 
 -- Trial and admin-only test plans are intentionally not offered as Apple products.

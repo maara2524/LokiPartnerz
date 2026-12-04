@@ -10,7 +10,7 @@
 - Android `app_name`: `Loki Partnerz`
 - Android application ID: `com.lwv.bridalbookermachine`
 - iOS bundle display/name: Loki Partnerz / LokiPartnerz
-- Current pubspec version: `3.2.18+46`
+- Current pubspec version: `3.2.18+47`
 - Dart SDK constraint: `^3.8.1`
 - Platforms: Android, iOS, and limited/web scaffolding
 - Primary API: `https://bbm.lokiwebvibe.com`
