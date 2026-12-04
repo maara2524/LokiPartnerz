@@ -36,6 +36,8 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
   bool _storeKitLoading = false;
   bool _storeKitAvailable = false;
   String? _storeKitError;
+  PurchaseDetails? _pendingApplePurchase;
+  final Set<String> _appleVerificationsInProgress = {};
 
   List<dynamic> subscriptionPlans = [];
   Map<String, dynamic>? basicPlan;
@@ -318,6 +320,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
   bool _canBuyApplePlan(Map<String, dynamic>? plan) {
     final productId = plan?["apple_product_id"]?.toString();
     return !_isPaying &&
+        _pendingApplePurchase == null &&
         _storeKitAvailable &&
         productId != null &&
         _appleProducts.containsKey(productId);
@@ -393,6 +396,15 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
   }
 
   Future<void> _verifyApplePurchase(PurchaseDetails purchase) async {
+    final verificationKey =
+        purchase.purchaseID ??
+        "${purchase.productID}:${purchase.transactionDate ?? ''}";
+    if (!_appleVerificationsInProgress.add(verificationKey)) return;
+
+    var retryable = true;
+    _pendingApplePurchase = purchase;
+    if (mounted) setState(() => _isPaying = true);
+
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString("auth_token");
@@ -429,6 +441,8 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
             }.contains(errorCode) &&
             purchase.pendingCompletePurchase) {
           await _inAppPurchase.completePurchase(purchase);
+          _pendingApplePurchase = null;
+          retryable = false;
         }
         throw StateError(
           decoded["message"]?.toString() ??
@@ -440,6 +454,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
         if (purchase.pendingCompletePurchase) {
           await _inAppPurchase.completePurchase(purchase);
         }
+        _pendingApplePurchase = null;
         if (mounted) {
           setState(() => _isPaying = false);
           _showErrorDialog(
@@ -458,6 +473,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
         await _inAppPurchase.completePurchase(purchase);
       }
 
+      _pendingApplePurchase = null;
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
@@ -466,12 +482,21 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
     } catch (error) {
       debugPrint("StoreKit transaction verification failed: $error");
       if (!mounted) return;
+      final message =
+          "${error.toString().replaceFirst("Bad state: ", "")}\n\n"
+          "Your purchase has not been acknowledged by the server yet. "
+          "Please retry verification; do not purchase this plan again.";
       setState(() => _isPaying = false);
       _showErrorDialog(
-        "${error.toString().replaceFirst("Bad state: ", "")}\n\n"
-        "Your purchase has not been acknowledged by the server yet. "
-        "Please keep the app open or try again later.",
+        message,
+        onRetry: retryable
+            ? () {
+                _verifyApplePurchase(purchase);
+              }
+            : null,
       );
+    } finally {
+      _appleVerificationsInProgress.remove(verificationKey);
     }
   }
 
@@ -690,15 +715,23 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
     }
   }
 
-  void _showErrorDialog(String message) {
+  void _showErrorDialog(String message, {VoidCallback? onRetry}) {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text("Payment Error"),
         content: Text(message),
         actions: [
+          if (onRetry != null)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                onRetry();
+              },
+              child: const Text("Retry verification"),
+            ),
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text("OK"),
           ),
         ],
@@ -1632,6 +1665,18 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
 
                     if (_isIOS) ...[
                       const SizedBox(height: 14),
+                      if (_pendingApplePurchase != null && !_isPaying) ...[
+                        _commonActionCard(
+                          icon: Icons.sync_problem,
+                          title: "Complete payment verification",
+                          subtitle:
+                              "Tap to retry verification for your pending purchase.",
+                          outlined: true,
+                          onTap: () =>
+                              _verifyApplePurchase(_pendingApplePurchase!),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       _commonActionCard(
                         icon: Icons.restore,
                         title: "Restore account access",
@@ -1641,7 +1686,7 @@ class _Level5SubscriptionPageState extends State<Level5SubscriptionPage>
                         onTap: _restoreAppleAccount,
                       ),
                       const SizedBox(height: 8),
-                      
+
                       if (_storeKitError != null) ...[
                         const SizedBox(height: 8),
                         Text(

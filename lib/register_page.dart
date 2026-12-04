@@ -144,21 +144,21 @@ class _RegisterPageState extends State<RegisterPage> {
       });
 
       try {
-        await NetworkUtils.checkConnectivity();
-        var url = Uri.parse(ApiConfig.registerEndpoint);
-        var response = await http.post(
-          url,
-          headers: {"Content-Type": "application/json"},
-          body: jsonEncode({
-            "whatsapp": whatsapp,
-            "password": password,
-            "business_name": business,
-            "contact_person": contact,
-            "instagram": instagram,
-            "category": category,
-            "coupon_code": coupon.isNotEmpty ? coupon : null,
-          }),
-        );
+        final response = await http
+            .post(
+              Uri.parse(ApiConfig.registerEndpoint),
+              headers: {"Content-Type": "application/json"},
+              body: jsonEncode({
+                "whatsapp": whatsapp,
+                "password": password,
+                "business_name": business,
+                "contact_person": contact,
+                "instagram": instagram,
+                "category": category,
+                "coupon_code": coupon.isNotEmpty ? coupon : null,
+              }),
+            )
+            .timeout(const Duration(seconds: 30));
 
         debugPrint(
           "Debug : status code: ${response.statusCode} | from register page",
@@ -289,7 +289,7 @@ class _RegisterPageState extends State<RegisterPage> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text("An error occurred: ${e.toString()}"),
+            content: Text(NetworkUtils.friendlyMessageFor(e)),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -333,7 +333,16 @@ class _RegisterPageState extends State<RegisterPage> {
                         controller: _whatsappController,
                         decoration: _inputDecoration(
                           "WhatsApp Number",
-                          const FaIcon(FontAwesomeIcons.whatsapp),
+                          const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Center(
+                              child: FaIcon(
+                                FontAwesomeIcons.whatsapp,
+                                size: 20,
+                              ),
+                            ),
+                          ),
                         ).copyWith(errorText: whatsappError),
                         keyboardType: TextInputType.phone,
                       ),
@@ -369,7 +378,16 @@ class _RegisterPageState extends State<RegisterPage> {
                         decoration:
                             _inputDecoration(
                               "Instagram Profile Link",
-                              const FaIcon(FontAwesomeIcons.instagram),
+                              const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: Center(
+                                  child: FaIcon(
+                                    FontAwesomeIcons.instagram,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
                             ).copyWith(
                               errorText: instagramError,
                               errorMaxLines: 3,
@@ -461,7 +479,7 @@ class _RegisterPageState extends State<RegisterPage> {
                               borderRadius: BorderRadius.circular(20),
                             ),
                           ),
-                          onPressed: _registerUser,
+                          onPressed: isLoading ? null : _registerUser,
                           child: isLoading
                               ? const CircularProgressIndicator(
                                   color: Colors.white,
